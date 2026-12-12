@@ -7,8 +7,20 @@ ConditionPathExists=/dev/fb1
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+RuntimeDirectory=train-monitor-cursor
+# A late console reset can re-enable the tty cursor after setterm runs.
+# fbcon can report -1 before a framebuffer is attached. Only restore a
+# valid reading after a successful write. Timer failures must not block setterm.
+ExecStartPre=-/bin/sh -ec 'if [ -e /sys/class/graphics/fbcon/cursor_blink ] && \
+    grep -x "[01]" /sys/class/graphics/fbcon/cursor_blink > %t/train-monitor-cursor/pending; then \
+    echo 0 > /sys/class/graphics/fbcon/cursor_blink; \
+    mv %t/train-monitor-cursor/pending %t/train-monitor-cursor/blink; \
+    fi'
 ExecStart=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor off > /dev/tty1'
 ExecStop=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor on > /dev/tty1'
+ExecStopPost=-/bin/sh -ec 'if [ -s %t/train-monitor-cursor/blink ] && [ -e /sys/class/graphics/fbcon/cursor_blink ]; then \
+    cat %t/train-monitor-cursor/blink > /sys/class/graphics/fbcon/cursor_blink; \
+    fi'
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
