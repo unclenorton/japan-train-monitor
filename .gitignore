@@ -1,0 +1,11 @@
+/bin/
+/data/
+/train-monitor
+*.test
+*.png
+!/docs/spring.png
+!/docs/summer.png
+!/docs/autumn.png
+!/docs/winter.png
+!/docs/last-train.png
+.DS_Store

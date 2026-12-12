@@ -1,0 +1,18 @@
+[Unit]
+Description=Japan train departure board
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/.local/share/train-monitor
+Environment=GOMEMLIMIT=72MiB
+Environment=FRAMEBUFFER=/dev/fb1
+Environment=LISTEN=:8080
+EnvironmentFile=-%h/.config/train-monitor.env
+ExecStart=%h/.local/bin/train-monitor -data %h/.local/share/train-monitor -fb=${FRAMEBUFFER} -listen=${LISTEN}
+Restart=on-failure
+RestartSec=15s
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

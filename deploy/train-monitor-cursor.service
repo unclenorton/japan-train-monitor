@@ -1,0 +1,17 @@
+[Unit]
+Description=Hide the Linux console cursor on the train monitor LCD
+After=getty@tty1.service
+ConditionPathExists=/dev/tty1
+ConditionPathExists=/dev/fb1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor off > /dev/tty1'
+ExecStop=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor on > /dev/tty1'
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

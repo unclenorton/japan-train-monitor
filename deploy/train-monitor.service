@@ -1,0 +1,28 @@
+[Unit]
+Description=Japan train departure board
+After=network.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=video
+StateDirectory=train-monitor
+WorkingDirectory=/var/lib/train-monitor
+Environment=GOMEMLIMIT=72MiB
+Environment=FRAMEBUFFER=/dev/fb1
+Environment=BACKLIGHT=
+Environment=LISTEN=:8080
+EnvironmentFile=-/etc/default/train-monitor
+ExecStart=/usr/local/bin/train-monitor -data /var/lib/train-monitor -fb=${FRAMEBUFFER} -backlight=${BACKLIGHT} -listen=${LISTEN}
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

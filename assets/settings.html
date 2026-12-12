@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Departure board · Train monitor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf1eb;color:#14253a;font:15px/1.45 system-ui,sans-serif}
+main{margin:auto;width:min(100%,1060px);padding:24px 18px 48px}
+header,.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:24px}
+h1{font-size:22px;letter-spacing:-.7px;margin:0;display:flex;align-items:center;gap:11px}
+svg{background:#12263b;border-radius:10px;padding:6px}
+h2{font-size:17px;margin:0 0 12px}
+#layout{display:grid;grid-template-columns:500px minmax(0,1fr);gap:22px;align-items:start}
+article,form{background:white;border:1px solid #d7e0da;border-radius:18px;padding:20px;margin-bottom:16px}
+#layout>*{min-width:0}
+#screen{display:block;width:100%;max-width:500px;background:#0c1727;border-radius:16px;padding:10px;box-shadow:0 6px 12px #12263b19;margin:0 auto 18px;cursor:zoom-in}
+#preview{display:block;width:100%;max-width:480px;margin:auto;border-radius:6px;image-rendering:pixelated}
+@media(max-width:527px) and (max-resolution:1.49dppx){#preview{image-rendering:auto}}
+#from,#to,#journeys [lang=ja],#extras [lang=ja]{font-family:"Hiragino Sans","Yu Gothic","Noto Sans CJK JP","Meiryo",system-ui,sans-serif}
+#journeys [lang=ja]{font-size:16px;font-weight:500}
+label{display:block;font-size:14px;font-weight:600}
+input,button{font:inherit;accent-color:#006f5a}
+input:not([type=checkbox],[type=range]){width:100%;padding:11px 10px;border-radius:9px;border:1px solid #bccac7;background:#fafbf9;font-size:16px;font-weight:400;color:inherit;margin:4px 0 10px}
+input[type=range]{width:100%;margin:12px 0}
+input[type=checkbox]{vertical-align:middle;width:18px;height:18px;margin:6px 6px 6px 0}
+button{border:0;border-radius:10px;background:#006b57;color:white;cursor:pointer;font-weight:650;padding:13px;width:100%;margin-top:14px}
+button:disabled{opacity:.6}
+#swap{background:#e8f2ec;color:#006b57;width:auto;padding:6px 12px;font-size:13px;margin:0 0 12px}
+hr{border:none;border-top:1px solid #e2e7e4;margin:20px 0}
+.between label{flex:1;min-width:0}
+summary{cursor:pointer;font-weight:600;margin:10px 0}
+#extras{overflow:auto;max-height:185px}
+#extras label{font-size:13px;font-weight:400}
+#label,b{font:700 12px ui-monospace,monospace;letter-spacing:.7px;padding:6px 9px;background:#d1e8dc;color:#005947;border-radius:6px}
+b{display:inline-block;color:#101e32;margin:0 4px 3px 0;padding:4px 6px}
+#status div{display:flex;justify-content:space-between;font-size:14px;padding:4px 0;gap:9px}
+#status span{color:#4e6267;text-align:right;overflow-wrap:anywhere}
+#msg{display:block;text-align:center;color:#005947;padding-top:6px}
+#notices{color:#9d3614}
+small,footer{color:#50636c;font-size:13px}
+footer{text-align:center}a{color:inherit}
+#journeys p{margin:6px 0;font-size:14px}
+@media(max-width:920px){#layout{display:flex;flex-direction:column;gap:0;align-items:stretch}section{display:contents}section article:last-child{order:3}main{max-width:540px;padding-top:16px}header{margin-bottom:16px}article,form{padding:16px}h1{font-size:19px}#screen{padding:6px}}
+</style>
+<main>
+<header><h1><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#81edc7" stroke-width="2" aria-hidden="true"><path d="M6 18h12l2-3V5l-2-2H6L4 5v10zm-2-7h16M8 18l-4 4m12-4 4 4M7 15h3m4 0h3"/></svg>Departure board</h1><span id="label">CONNECTING</span></header>
+<div id="layout"><section>
+<a id="screen" href="/preview.png" target="_blank" rel="noopener" aria-label="Open a full-size snapshot in a new tab"><img id="preview" src="/preview.png" width="480" style="aspect-ratio:3/2" alt="Departure board preview"></a>
+<article><h2>Upcoming journeys</h2><div id="journeys"></div><div id="notices"></div><small>Scheduled times · Japan Standard Time</small></article>
+<article><h2>Data sources</h2><div id="status"></div><hr><small>Line delays show the largest current report on that line. A dash means no fresh observation. Forecast percentages show the chance of precipitation.</small></article>
+</section>
+<form id="settings">
+<div class="between"><h2>Your commute</h2><button type="button" id="swap">⇅ Swap</button></div>
+<label>From<input lang="ja" list="stations" id="from" required autocomplete="off" placeholder="Search station"></label>
+<label>To<input lang="ja" list="stations" id="to" required autocomplete="off" placeholder="Search station"></label>
+<datalist id="stations"></datalist>
+<div class="between"><label>Walk (min)<input id="walk" required type="number" min="0" max="120"></label>
+<label>Transfer (min)<input id="transfer" required type="number" min="1" max="30"></label></div>
+<small>Include time to reach your platform in the walk.</small>
+<hr><h2>Line alerts</h2>
+<div id="watch"></div><small>Route lines are monitored automatically.</small>
+<details><summary>Watch extra lines</summary><div id="extras"></div></details>
+<hr><h2>Display</h2>
+<label class="between">Brightness <output id="percent"></output></label><input id="brightness" aria-label="Brightness" type="range" min="5" max="100">
+<label><input id="dim" type="checkbox">Dim between 22:00 and 06:00</label>
+<label><input id="animate" type="checkbox">Animate the scenery</label>
+<button id="save" disabled>Save changes</button><output id="msg" aria-live="polite"></output>
+</form></div>
+<footer>Rail data by <a href="https://mkuran.pl/gtfs/">Mikołaj Kuranowski</a> · Schedules © Akihiko Kusanagi · Live data adapted under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Weather by <a href="https://open-meteo.com/">Open-Meteo</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), el=(tag,s)=>{const e=document.createElement(tag);e.textContent=s;return e}
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f\s-]/g,'').toLowerCase()
+let stations={},lines={},lookup=new Map(),ready=false,demo=false
+function name(s){return s.Name+' · '+s.English}
+function ja(text){const span=el('span',text);span.lang='ja';return span}
+function badge(l){const b=el('b',l.Code);b.style.background='#'+l.Color;b.title=l.Name;return b}
+function percent(){$('percent').value=$('brightness').value+'%'}
+$('brightness').oninput=percent
+$('swap').onclick=()=>{const v=$('from').value;$('from').value=$('to').value;$('to').value=v}
+async function init(){
+ const d=await (await fetch('/api/settings')).json()
+ if(!d.ready){$('label').textContent='LOADING';return}
+ ready=true;demo=d.demo
+ stations=d.stations;lines=d.lines
+ const c=d.config
+ for(const s of Object.values(stations).sort((a,b)=>a.English.localeCompare(b.English))){
+  let text=name(s)
+  if(lookup.has(norm(text)))text+=' '+s.ID
+  for(const key of [s.English,s.Name,text])lookup.set(norm(key),s.ID)
+  let opt=el('option',norm(s.English));opt.value=text;$('stations').append(opt)
+ }
+ $('from').value=name(stations[c.From]);$('to').value=name(stations[c.To])
+ for(let k of ['Walk','Transfer','Brightness'])$(k.toLowerCase()).value=c[k]
+ $('dim').checked=c.Dim;$('animate').checked=c.Animate;percent()
+ for(const l of Object.values(lines).sort((a,b)=>a.Name.localeCompare(b.Name))){
+  let lab=el('label',''),box=el('input','');box.type='checkbox';box.value=l.ID;box.checked=c.Extra?.includes(l.ID)||false
+  lab.append(box,badge(l),ja(l.Name));$('extras').append(lab)
+ }
+ $('save').disabled=demo
+ if(demo)$('msg').textContent='Demo uses example data. Settings are read-only.'
+}
+function hm(t){return t.slice(11,16)}
+async function status(){
+ try{
+ if(!ready)await init()
+ const d=await(await fetch('/api/status')).json()
+ $('status').replaceChildren();$('notices').replaceChildren();$('watch').replaceChildren();$('journeys').replaceChildren()
+ for(const [k,v] of Object.entries(d.health)){let row=el('div',k);row.append(el('span',v));$('status').append(row)}
+ if(d.last)$('notices').append(el('strong',d.last))
+ for(const [k,v] of Object.entries(d.alerts))$('notices').append(el('p',k+' · '+v))
+ for(const l of d.watch||[])$('watch').append(badge(l))
+ for(const j of d.trips||[]){
+ const p=el('p',(j.Last?'Last train · ':'')+'Leave '+hm(j.Leave)+' · ')
+ for(let i=0;i<j.Legs.length;i++){
+ const a=j.Legs[i]
+ if(i)p.append(j.Legs[i-1].Through?' stay on ':' → ')
+ p.append(badge(lines[a.Train.Line]),ja(stations[a.From].Name),' '+hm(a.Depart))
+ }
+ const l=j.Legs.at(-1);p.append(' → ',ja(stations[l.To].Name),' '+hm(l.Arrive));$('journeys').append(p)
+ }
+ $('label').textContent=demo?'DEMO':!ready?'LOADING':d.health.Trains==='Scheduled only'?'SCHEDULE':'LIVE'
+ }catch{$('label').textContent='OFFLINE'}
+}
+$('settings').onsubmit=async e=>{
+ e.preventDefault()
+ const c={From:lookup.get(norm($('from').value)),To:lookup.get(norm($('to').value)),Walk:+$('walk').value,Transfer:+$('transfer').value,Brightness:+$('brightness').value,Dim:$('dim').checked,Animate:$('animate').checked,Extra:[...document.querySelectorAll('#extras :checked')].map(x=>x.value)}
+ if(!c.From||!c.To){$('msg').textContent='Choose a station from the list.';return}
+ try{
+ const res=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)})
+ $('msg').textContent=res.ok?'Saved on the monitor':await res.text()
+ if(res.ok)setTimeout(status,1000)
+ }catch{$('msg').textContent='Unable to reach monitor'}
+}
+status();setInterval(()=>{if(!document.hidden)status()},10000)
+setInterval(()=>{if(!document.hidden&&$('preview').complete)$('preview').src='/preview.png?t='+Date.now()},1000)
+</script></html>
