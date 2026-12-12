@@ -114,7 +114,9 @@ sudo systemctl enable train-monitor-cursor.service
 sudo systemctl restart train-monitor-cursor.service
 ```
 
-If `/sys/class/graphics/fbcon/cursor_blink` exists, `cat /sys/class/graphics/fbcon/cursor_blink` should print `0` while the service runs. To show the cursor and restore the previous blink setting, run `sudo systemctl disable --now train-monitor-cursor.service`. The monitor repairs a cleared cursor cell on the next frame.
+On a supported display, `cat /sys/class/graphics/fbcon/cursor_blink` should print `0` while the service runs. If the control is missing, read-only or reports `-1`, the service still hides the tty1 cursor. If the framebuffer was not ready at startup, restart the service once the LCD is active.
+
+Run `sudo systemctl disable --now train-monitor-cursor.service` to show the cursor again. The service also tries to restore the blink state it observed at startup. The monitor repairs a cleared cursor cell on the next frame.
 
 ## Stop the monitor
 
