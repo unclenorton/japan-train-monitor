@@ -7,8 +7,18 @@ ConditionPathExists=/dev/fb1
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+RuntimeDirectory=train-monitor-cursor
+# A late console reset can re-enable the tty cursor after setterm runs.
+# Stop fbcon's blink timer too, so it cannot repaint the cursor cell.
+ExecStartPre=/bin/sh -ec 'if [ -e /sys/class/graphics/fbcon/cursor_blink ]; then \
+    cat /sys/class/graphics/fbcon/cursor_blink > %t/train-monitor-cursor/blink; \
+    echo 0 > /sys/class/graphics/fbcon/cursor_blink; \
+    fi'
 ExecStart=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor off > /dev/tty1'
 ExecStop=/bin/sh -c 'exec /usr/bin/setterm --term linux --cursor on > /dev/tty1'
+ExecStopPost=/bin/sh -ec 'if [ -s %t/train-monitor-cursor/blink ]; then \
+    cat %t/train-monitor-cursor/blink > /sys/class/graphics/fbcon/cursor_blink; \
+    fi'
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -103,15 +103,18 @@ Open the page and allow the first schedule download and import to finish. Check 
 
 ### Hide the tty1 cursor
 
-From the extracted directory, run the following only if tty1 shares the monitor’s display.
+Use this optional service on a dedicated LCD where tty1 shares `/dev/fb1` with the board. It hides the tty1 cursor and, when available, disables the kernel's framebuffer cursor blink timer. That timer affects all framebuffer consoles on the Pi. SSH and console login remain available.
+
+From the extracted directory, install or update the service. Restarting it applies changes even when an older version is already enabled.
 
 ```sh
 sudo install -m 644 deploy/train-monitor-cursor.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now train-monitor-cursor.service
+sudo systemctl enable train-monitor-cursor.service
+sudo systemctl restart train-monitor-cursor.service
 ```
 
-To restore the cursor, run `sudo systemctl disable --now train-monitor-cursor.service`. The monitor compares each new frame with display memory, so a cleared cursor cell is repaired on the next frame.
+If `/sys/class/graphics/fbcon/cursor_blink` exists, `cat /sys/class/graphics/fbcon/cursor_blink` should print `0` while the service runs. To show the cursor and restore the previous blink setting, run `sudo systemctl disable --now train-monitor-cursor.service`. The monitor repairs a cleared cursor cell on the next frame.
 
 ## Stop the monitor
 
