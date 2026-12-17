@@ -6,17 +6,23 @@ One process runs routing, data refresh, LCD output and the settings server. It s
 
 ## From a timetable to two journeys
 
-1. [The importer](../rail.go) reads CSV records from the Tokyo Railways GTFS ZIP. It keeps conventional JR East services, excludes paid limited expresses, groups platforms by parent station and records explicit in-seat connections. Station and train metadata stay in memory. Consecutive stops become connections indexed by service and departure in SQLite.
-2. [The router](../route.go) sets the earliest possible boarding time to now plus the configured walk. It applies the service calendar and date exceptions, including departures expressed past 24:00. The service-day boundary is 03:00 JST.
+1. [The importer](../rail/import.go) reads CSV records from the Tokyo Railways GTFS ZIP. It keeps conventional JR East services, excludes paid limited expresses, groups platforms by parent station and records explicit in-seat connections. Station and train metadata stay in memory. Consecutive stops become connections indexed by service and departure in SQLite.
+2. [The router](../rail/route.go) sets the earliest possible boarding time to now plus the configured walk. It applies the service calendar and date exceptions, including departures expressed past 24:00. The service-day boundary is 03:00 JST.
 3. A reverse scan works back from the destination. At each connection the rider can stay on board or transfer to a reachable departure. The transfer margin applies only when the rider actually changes trains. The router prefers the earliest arrival and breaks ties with fewer changes.
 4. The result is ordered by departure time. The scan rejects routes with more than four changes and detours that a train leaving within 15 minutes would beat by more than 15 minutes. The display takes the first two remaining journeys.
 5. A separate search from the end of the service day finds the final reachable departure. This keeps the last-train warning visible even when the two-row list changes.
 
 In the demo, both departures from Ueno stop at Kanda. The rider changes to the Chūō Rapid Line there for Shinjuku, so the transfer margin applies. On a through service, the line code can change while the rider stays aboard. The router adds no transfer time in that case.
 
+## Sharing the engine with mobile apps
+
+The importable `github.com/unclenorton/japan-train-monitor/rail` package has no dependency on the display or SQLite. The Pi uses [railsql](../rail/railsql/sqlite.go) to read its existing database. Phones use [a compact store](../rail/compact.go) that indexes the same connections by service. Both implement `rail.Store`, returning connections in descending departure order. Check parity with the optional real-feed tests in [Contributing](../CONTRIBUTING.md).
+
+For a [saved commute](../rail/commute.go), call `Routes` once in each direction. Each segment identifies its line by full route ID and includes intermediate local stops along the selected path. `Schedule` returns journeys for every boarding point in one scan per direction and service day. Apply the walk at read time. Pass fresh cancellations for the affected service date only. The monitor continues to use unrestricted `Journeys` and `LastDeparture`.
+
 ## Refresh and failure handling
 
-[Feed adapters](../feeds.go) obtain data independently. [The coordinator](../main.go) publishes new snapshots and recalculates journeys when settings, cancellations, the day or departure deadlines change.
+[Rail feeds](../rail/feeds.go) and [weather](../feeds.go) obtain data independently. [The coordinator](../main.go) publishes new snapshots and recalculates journeys when settings, cancellations, the day or departure deadlines change.
 
 | Input | Normal refresh | When information is missing |
 | --- | --- | --- |

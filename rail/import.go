@@ -1,21 +1,18 @@
-package main
+// Package rail imports Tokyo Railways timetables and plans conventional JR East journeys.
+package rail
 
 import (
 	"archive/zip"
-	"database/sql"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	_ "modernc.org/sqlite"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 )
 
-var jst = time.FixedZone("JST", 32400)
+var JST = time.FixedZone("JST", 32400)
 
 const defaultFrom = "Ueno"
 const defaultTo = "Shinjuku"
@@ -32,7 +29,7 @@ type Calendar struct {
 	Exceptions       map[string]bool
 }
 
-func (c Calendar) active(t time.Time) bool {
+func (c Calendar) Active(t time.Time) bool {
 	d := t.Format(dateFormat)
 	if v, ok := c.Exceptions[d]; ok {
 		return v
@@ -40,37 +37,27 @@ func (c Calendar) active(t time.Time) bool {
 	return d >= c.Start && d <= c.End && len(c.Days) == 7 && c.Days[(int(t.Weekday())+6)%7] == '1'
 }
 
+// Store provides connections in descending departure order, breaking ties by
+// reverse insertion order. Callers must treat the returned slice as read-only.
+type Store interface {
+	Connections(service string, lo, hi int) ([]Edge, error)
+	Close() error
+}
+
 type Rail struct {
-	db       *sql.DB
+	Store    `json:"-"`
 	Stations map[string]Station
 	Lines    map[string]Line
 	Trains   []Train
 	Days     map[string]Calendar
 }
 
-func openRail(path string) (*Rail, error) {
-	if _, e := os.Stat(path); e != nil {
-		return nil, e
+// Validate rejects incomplete regional imports before replacing a working cache.
+func (r *Rail) Validate(edges int) error {
+	if edges < 10000 || r.Stations[defaultFrom].ID == "" || r.Stations[defaultTo].ID == "" || len(r.Days) == 0 {
+		return errors.New("incomplete Tokyo timetable")
 	}
-	db, e := sql.Open("sqlite", path)
-	if e != nil {
-		return nil, e
-	}
-	db.SetMaxOpenConns(1)
-	r := &Rail{db: db}
-	var b []byte
-	var n int
-	if e = db.QueryRow("SELECT data,(SELECT count(*) FROM edge) FROM catalog").Scan(&b, &n); e == nil {
-		e = json.Unmarshal(b, r)
-	}
-	if e == nil && (n < 10000 || r.Stations[defaultFrom].ID == "" || r.Stations[defaultTo].ID == "" || len(r.Days) == 0) {
-		e = errors.New("incomplete Tokyo timetable")
-	}
-	if e != nil {
-		db.Close()
-		return nil, e
-	}
-	return r, nil
+	return nil
 }
 
 func stream(z *zip.ReadCloser, file, fields string, fn func([]string) error) error {
@@ -116,6 +103,7 @@ func stream(z *zip.ReadCloser, file, fields string, fn func([]string) error) err
 		}
 	}
 }
+
 func seconds(s string) (int, error) {
 	a := strings.Split(s, ":")
 	if len(a) == 3 {
@@ -129,29 +117,15 @@ func seconds(s string) (int, error) {
 	return 0, fmt.Errorf("bad time %q", s)
 }
 
-// Build in a fresh staging file. Only the compact JR East catalog stays in RAM.
-func buildDB(src, path string) error {
+// Import streams each segment into the caller's staging store. The catalog is
+// usable only after every CSV has passed validation.
+func Import(src string, r *Rail, add func(service string, e Edge) error) error {
 	z, e := zip.OpenReader(src)
 	if e != nil {
 		return e
 	}
 	defer z.Close()
-	db, e := sql.Open("sqlite", path)
-	if e != nil {
-		return e
-	}
-	defer db.Close()
-	if _, e = db.Exec(`PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-4096;
- CREATE TABLE catalog(data BLOB);
- CREATE TABLE edge(service,dep INTEGER,arr INTEGER,src,dst,train INTEGER);`); e != nil {
-		return e
-	}
-	tx, e := db.Begin()
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback()
-	r := Rail{Stations: map[string]Station{}, Lines: map[string]Line{}, Days: map[string]Calendar{}}
+	*r = Rail{Stations: map[string]Station{}, Lines: map[string]Line{}, Days: map[string]Calendar{}}
 	if e = stream(z, "calendar", "service_id start_date end_date monday tuesday wednesday thursday friday saturday sunday", func(a []string) error {
 		r.Days[a[0]] = Calendar{a[1], a[2], strings.Join(a[3:], ""), map[string]bool{}}
 		return nil
@@ -231,11 +205,6 @@ func buildDB(src, path string) error {
 	}); e != nil {
 		return e
 	}
-	stmt, e := tx.Prepare("INSERT INTO edge VALUES(?,?,?,?,?,?)")
-	if e != nil {
-		return e
-	}
-	defer stmt.Close()
 	prev := -1
 	var srcID string
 	var dep, seq int
@@ -265,7 +234,7 @@ func buildDB(src, path string) error {
 			if index <= seq || arr < dep {
 				return fmt.Errorf("unordered stops on %s", a[0])
 			}
-			if _, err = stmt.Exec(t.service, dep, arr, srcID, s.ID, t.n); err != nil {
+			if err = add(t.service, Edge{dep, arr, srcID, s.ID, t.n}); err != nil {
 				return err
 			}
 		}
@@ -274,15 +243,5 @@ func buildDB(src, path string) error {
 	}); e != nil {
 		return e
 	}
-	b, e := json.Marshal(r)
-	if e != nil {
-		return e
-	}
-	if _, e = tx.Exec("INSERT INTO catalog VALUES(?)", b); e != nil {
-		return e
-	}
-	if _, e = tx.Exec("CREATE INDEX departures ON edge(service,dep)"); e != nil {
-		return e
-	}
-	return tx.Commit()
+	return nil
 }

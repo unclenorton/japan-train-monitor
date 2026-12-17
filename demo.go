@@ -1,34 +1,38 @@
 package main
 
-import "time"
+import (
+	"time"
+
+	"github.com/unclenorton/japan-train-monitor/rail"
+)
 
 // Demo is deterministic and never used as a fallback in live mode.
 func demo(now time.Time) Board {
 	cfg := defaults()
-	r := &Rail{Stations: map[string]Station{}, Lines: map[string]Line{}}
+	r := &rail.Rail{Stations: map[string]rail.Station{}, Lines: map[string]rail.Line{}}
 	for id, name := range map[string]string{"Ueno": "上野", "Shinjuku": "新宿", "Kanda": "神田"} {
-		r.Stations[id] = Station{ID: id, Name: name, English: id}
+		r.Stations[id] = rail.Station{ID: id, Name: name, English: id}
 	}
-	for _, l := range []Line{
-		{"JR-East.KeihinTohokuNegishi", "JK", "00BEEB", "Keihin-Tohoku"},
-		{"JR-East.Yamanote", "JY", "80C747", "Yamanote"},
-		{"JR-East.ChuoRapid", "JC", "FF5C1E", "Chuo Rapid"},
+	for _, l := range []rail.Line{
+		{ID: "JR-East.KeihinTohokuNegishi", Code: "JK", Color: "00BEEB", Name: "Keihin-Tohoku"},
+		{ID: "JR-East.Yamanote", Code: "JY", Color: "80C747", Name: "Yamanote"},
+		{ID: "JR-East.ChuoRapid", Code: "JC", Color: "FF5C1E", Name: "Chuo Rapid"},
 	} {
 		r.Lines[l.ID] = l
 	}
-	var js []Journey
-	for i, train := range []Train{
+	var js []rail.Journey
+	for i, train := range []rail.Train{
 		{ID: "demo-jk", Line: "JR-East.KeihinTohokuNegishi", Head: "大船"},
 		{ID: "demo-jy", Line: "JR-East.Yamanote", Head: "東京・品川方面"},
 	} {
 		dep := now.Truncate(time.Minute).Add(time.Duration(6+i*3) * time.Minute)
-		js = append(js, Journey{Leave: dep.Add(-time.Duration(cfg.Walk) * time.Minute), Legs: []Leg{
+		js = append(js, rail.Journey{Leave: dep.Add(-time.Duration(cfg.Walk) * time.Minute), Legs: []rail.Leg{
 			{From: cfg.From, To: "Kanda", Train: train, Depart: dep, Arrive: dep.Add(6 * time.Minute)},
-			{From: "Kanda", To: cfg.To, Train: Train{Line: "JR-East.ChuoRapid", Head: "高尾"}, Depart: dep.Add(12 * time.Minute), Arrive: dep.Add(24 * time.Minute)},
+			{From: "Kanda", To: cfg.To, Train: rail.Train{Line: "JR-East.ChuoRapid", Head: "高尾"}, Depart: dep.Add(12 * time.Minute), Arrive: dep.Add(24 * time.Minute)},
 		}})
 	}
-	lines := r.watched(cfg, js)
-	live := Live{Trips: now, Alerts: now, Notices: map[string]string{}, Worst: map[string]int{}}
+	lines := r.Watched(cfg.routing(), js)
+	live := rail.Live{Trips: now, Alerts: now, Notices: map[string]string{}, Worst: map[string]int{}}
 	for _, l := range lines {
 		live.Worst[l.ID] = 0
 	}

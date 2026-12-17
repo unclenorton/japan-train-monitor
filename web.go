@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/unclenorton/japan-train-monitor/rail"
 )
 
 //go:embed assets/settings.html
@@ -47,7 +49,7 @@ func (a *app) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		b := a.read()
-		l := b.Live.current(time.Now())
+		l := b.Live.Current(time.Now())
 		h := map[string]string{}
 		a.mu.RLock()
 		for k, v := range a.health {
@@ -60,7 +62,7 @@ func (a *app) handler() http.Handler {
 		if l.Notices == nil {
 			h["Alerts"] = "Unavailable"
 		}
-		if !fresh(time.Now(), b.Weather.At, 90*time.Minute) {
+		if !rail.Fresh(time.Now(), b.Weather.At, 90*time.Minute) {
 			h["Weather"] = "Unavailable"
 		}
 		notices := map[string]string{}
@@ -106,13 +108,15 @@ func (a *app) handler() http.Handler {
 		protected.ServeHTTP(w, r)
 	})
 }
-func stations(b Board) map[string]Station {
+
+func stations(b Board) map[string]rail.Station {
 	if b.Rail != nil {
 		return b.Rail.Stations
 	}
 	return nil
 }
-func lines(b Board) map[string]Line {
+
+func lines(b Board) map[string]rail.Line {
 	if b.Rail != nil {
 		return b.Rail.Lines
 	}
