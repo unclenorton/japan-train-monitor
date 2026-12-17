@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/unclenorton/japan-train-monitor/rail"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/font/opentype"
@@ -32,11 +33,11 @@ const (
 
 type Board struct {
 	Config  Config
-	Rail    *Rail
-	Trips   []Journey
-	Lines   []Line
+	Rail    *rail.Rail
+	Trips   []rail.Journey
+	Lines   []rail.Line
 	Weather Weather
-	Live    Live
+	Live    rail.Live
 	Message string
 	Final   time.Time
 }
@@ -69,6 +70,7 @@ func newRenderer() *renderer {
 	}
 	return &renderer{canvas{image.NewRGBA(image.Rect(0, 0, 480, 320))}, face, make(map[rune]*image.Alpha)}
 }
+
 func (r *renderer) text(x, y, col int, s string) {
 	d := font.Drawer{Dst: r.RGBA, Src: image.NewUniform(rgb(col)), Face: basicfont.Face7x13, Dot: fixed.P(x, y+11)}
 	d.DrawString(s)
@@ -141,6 +143,7 @@ func (c canvas) number(x, y, scale, col int, s string) int {
 	}
 	return x
 }
+
 func (c canvas) icon(x, y, code int, night bool) {
 	if code < 3 {
 		if night {
@@ -169,17 +172,20 @@ func (c canvas) icon(x, y, code int, night bool) {
 		}
 	}
 }
-func (l Line) color() int {
+
+func lineColor(l rail.Line) int {
 	v, e := strconv.ParseUint(l.Color, 16, 24)
 	if e != nil || v == 0 {
 		return white
 	}
 	return int(v)
 }
-func (r *renderer) badge(x, y int, l Line) {
-	r.box(x, y, 23, 16, l.color())
+
+func (r *renderer) badge(x, y int, l rail.Line) {
+	r.box(x, y, 23, 16, lineColor(l))
 	r.text(x+5, y+1, ink, l.Code)
 }
+
 func (r *renderer) countdown(x, y, col int, d time.Duration) {
 	v := max(0, int((d+time.Second-1)/time.Second))
 	if v == 0 {
@@ -201,7 +207,8 @@ func (r *renderer) countdown(x, y, col int, d time.Duration) {
 	x = r.number(x, y, 3, col, strconv.Itoa(b))
 	r.text(x-1, y+8, col, u2)
 }
-func (r *renderer) departure(b Board, j Journey, now time.Time, y int) {
+
+func (r *renderer) departure(b Board, j rail.Journey, now time.Time, y int) {
 	d := j.Leave.Sub(now)
 	col := mint
 	if d <= 3*time.Minute {
@@ -211,7 +218,7 @@ func (r *renderer) departure(b Board, j Journey, now time.Time, y int) {
 		col = coral
 	}
 	bg := panel
-	if j.highlight(now) {
+	if j.Highlight(now) {
 		bg = 0x492137
 		col = gold
 	}
@@ -233,21 +240,21 @@ func (r *renderer) departure(b Board, j Journey, now time.Time, y int) {
 	}
 	r.badge(210, y+8, l)
 	r.kanji(240, y+7, 127, white, leg.Train.Head)
-	if j.highlight(now) {
+	if j.Highlight(now) {
 		r.box(384, y+7, 84, 18, gold)
 		r.text(391, y+9, ink, "LAST TRAIN")
 		r.box(0, y, 480, 1, gold)
 		r.box(0, y+55, 480, 1, gold)
 		r.box(478, y, 2, 56, gold)
 	} else {
-		r.text(386, y+9, muted, "ARR "+arrival(j).Format("15:04"))
+		r.text(386, y+9, muted, "ARR "+rail.Arrival(j).Format("15:04"))
 	}
 	x := 210
-	if v := b.Live.Delay[leg.Train.ID]; v > 0 && serviceDate(now) == serviceDate(leg.Depart) {
+	if v := b.Live.Delay[leg.Train.ID]; v > 0 && rail.ServiceDate(now) == rail.ServiceDate(leg.Depart) {
 		r.text(x, y+32, coral, fmt.Sprintf("+%dm", v))
 		x += 37
 	}
-	var changes []Leg
+	var changes []rail.Leg
 	for i, leg := range j.Legs {
 		if i > 0 && !j.Legs[i-1].Through {
 			changes = append(changes, leg)
@@ -266,15 +273,16 @@ func (r *renderer) departure(b Board, j Journey, now time.Time, y int) {
 		x += 31
 	}
 }
+
 func (r *renderer) render(b Board, now time.Time, frame int) *image.RGBA {
 	now = now.In(jst)
-	b.Live = b.Live.current(now)
+	b.Live = b.Live.Current(now)
 	for len(b.Trips) > 0 && b.Trips[0].Leave.Before(now.Truncate(time.Second)) {
 		b.Trips = b.Trips[1:]
 	}
 	r.box(0, 0, 480, 320, ink)
 	w := b.Weather
-	valid := fresh(now, w.At, 90*time.Minute)
+	valid := rail.Fresh(now, w.At, 90*time.Minute)
 	if !valid {
 		w = Weather{Night: now.Hour() < 6 || now.Hour() >= 18, Code: 3}
 	}
@@ -401,6 +409,7 @@ func (r *renderer) render(b Board, now time.Time, frame int) *image.RGBA {
 	}
 	return r.RGBA
 }
+
 func encodePNG(img image.Image) []byte {
 	var b bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}

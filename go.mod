@@ -1,4 +1,4 @@
-module japan-train-monitor
+module github.com/unclenorton/japan-train-monitor
 
 go 1.27
 

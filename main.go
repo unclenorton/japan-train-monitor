@@ -14,6 +14,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/unclenorton/japan-train-monitor/rail"
+	"github.com/unclenorton/japan-train-monitor/rail/railsql"
 )
 
 type app struct {
@@ -26,6 +29,7 @@ type app struct {
 }
 
 func (a *app) read() Board { a.mu.RLock(); defer a.mu.RUnlock(); return a.board }
+
 func (a *app) update(source string, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -36,6 +40,7 @@ func (a *app) update(source string, err error) {
 		a.health[source] = "Updated " + time.Now().In(jst).Format("15:04:05")
 	}
 }
+
 func (a *app) save(c Config) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -69,9 +74,10 @@ func (a *app) save(c Config) error {
 	}
 	return nil
 }
+
 func (a *app) routes(ctx context.Context) {
 	var last Config
-	var old *Rail
+	var old *rail.Rail
 	var blocked map[string]bool
 	var due, final time.Time
 	var service string
@@ -79,23 +85,23 @@ func (a *app) routes(ctx context.Context) {
 		b := a.read()
 		now := time.Now().In(jst)
 		c := b.Config
-		cancel := b.Live.current(now).Cancel
-		changed := b.Rail != old || service != serviceDate(now) || !maps.Equal(cancel, blocked) || last.From != c.From || last.To != c.To || last.Walk != c.Walk || last.Transfer != c.Transfer
+		cancel := b.Live.Current(now).Cancel
+		changed := b.Rail != old || service != rail.ServiceDate(now) || !maps.Equal(cancel, blocked) || last.From != c.From || last.To != c.To || last.Walk != c.Walk || last.Transfer != c.Transfer
 		if b.Rail != nil && (changed || !now.Before(due) || b.Trips == nil) {
 			if old != nil && old != b.Rail {
-				old.db.Close()
+				old.Close()
 			}
 			old, last, blocked = b.Rail, c, cancel
 			if changed {
 				var e error
-				service = serviceDate(now)
-				final, e = old.lastDeparture(c, now, blocked)
+				service = rail.ServiceDate(now)
+				final, e = old.LastDeparture(c.routing(), now, blocked)
 				a.update("Final train", e)
 			}
-			trips, err := old.journeys(c, now, blocked)
+			trips, err := old.Journeys(c.routing(), now, blocked)
 			a.update("Routing", err)
 			if trips == nil {
-				trips = []Journey{}
+				trips = []rail.Journey{}
 			}
 			due = now.Add(15 * time.Minute)
 			if len(trips) > 0 && trips[0].Leave.Before(due) {
@@ -105,11 +111,11 @@ func (a *app) routes(ctx context.Context) {
 			if a.board.Rail == old && a.board.Config.From == c.From && a.board.Config.To == c.To && a.board.Config.Walk == c.Walk && a.board.Config.Transfer == c.Transfer {
 				a.board.Final = final
 				a.board.Trips = trips
-				a.board.Lines = old.watched(a.board.Config, trips)
+				a.board.Lines = old.Watched(a.board.Config.routing(), trips)
 				a.board.Message = "No connections in the current timetable"
 				valid := false
 				for _, day := range old.Days {
-					if day.active(now) {
+					if day.Active(now) {
 						valid = true
 						break
 					}
@@ -131,6 +137,7 @@ func (a *app) routes(ctx context.Context) {
 		}
 	}
 }
+
 func (a *app) timetables(ctx context.Context, dir string) {
 	for {
 		b := a.read()
@@ -160,6 +167,7 @@ func (a *app) timetables(ctx context.Context, dir string) {
 		}
 	}
 }
+
 func (a *app) realtime(ctx context.Context, alerts bool) {
 	file, key := "rail_positions.pb", "Trains"
 	if alerts {
@@ -167,10 +175,10 @@ func (a *app) realtime(ctx context.Context, alerts bool) {
 	}
 	for {
 		start := time.Now()
-		data, err := smallFeed(base + file)
-		var l Live
+		data, err := rail.SmallFeed(rail.Base + file)
+		var l rail.Live
 		if err == nil {
-			err = l.parse(data, alerts, time.Now())
+			err = l.Parse(data, alerts, time.Now())
 		}
 		if err == nil {
 			a.mu.Lock()
@@ -191,6 +199,7 @@ func (a *app) realtime(ctx context.Context, alerts bool) {
 		}
 	}
 }
+
 func (a *app) weather(ctx context.Context) {
 	var last string
 	var next time.Time
@@ -279,10 +288,10 @@ func main() {
 		} else if !os.IsNotExist(e) {
 			check(e)
 		}
-		r, e := openRail(filepath.Join(*dir, "rail.db"))
+		r, e := railsql.Open(filepath.Join(*dir, "rail.db"))
 		if *source != "" || e != nil && !*offline && *pngPath != "" {
 			if r != nil {
-				r.db.Close()
+				r.Close()
 			}
 			r, e = refreshRail(*dir, *source, nil, a.board.Config)
 		}
@@ -299,10 +308,10 @@ func main() {
 		b := a.board
 		if !*demoMode {
 			var e error
-			b.Trips, e = b.Rail.journeys(b.Config, now, nil)
+			b.Trips, e = b.Rail.Journeys(b.Config.routing(), now, nil)
 			check(e)
-			b.Lines = b.Rail.watched(b.Config, b.Trips)
-			b.Final, e = b.Rail.lastDeparture(b.Config, now, nil)
+			b.Lines = b.Rail.Watched(b.Config.routing(), b.Trips)
+			b.Final, e = b.Rail.LastDeparture(b.Config.routing(), now, nil)
 			check(e)
 			b.Message = "No connections in the current timetable"
 		}

@@ -27,11 +27,11 @@ Use a private channel to notify a maintainer of a security issue before disclosi
 Run the basic checks from the repository root. They use local fixtures after dependencies have been downloaded.
 
 ```sh
-gofmt -w *.go
+gofmt -w *.go rail/*.go rail/railsql/*.go
 make test
 ```
 
-- **Routing or imports** — add a deterministic case in [behavior_test.go](behavior_test.go). Cover exact walking and transfer cutoffs, midnight or cancellations where relevant. Try the optional timetable check below.
+- **Routing or imports** — add a deterministic case in [the rail tests](rail/behavior_test.go) or [commute tests](rail/commute_test.go). Cover exact walking and transfer cutoffs, midnight or cancellations where relevant. Try the optional timetable check below.
 - **Rendering** — inspect all five [reference images](docs/). For intentional changes, regenerate them, review the image diff and run the tests again. Check kanji strokes, long station names and last-train notices. Avoid relying on color alone.
 - **Web UI** — try a phone, a tablet and a desktop. At 390, 807, 920, 921 and 1280 pixels, verify that the preview fits and the page has no horizontal scroll. Check saving, reloading and swapping stations in live mode.
 - **Deployment** — run `make package` and inspect `tar -tzf bin/train-monitor-pi.tar.gz`. For hardware changes, follow [Pi setup](docs/raspberry-pi.md). Include which hardware you actually tested.
@@ -43,7 +43,7 @@ Download the [rail schedule](https://mkuran.pl/gtfs/) into the ignored data dire
 ```sh
 mkdir -p data
 curl -fL https://mkuran.pl/gtfs/tokyo/rail.zip -o data/rail.zip
-TOKYO_ZIP="$PWD/data/rail.zip" go test -count=1 -run '^TestTokyo$' -v
+TOKYO_ZIP="$PWD/data/rail.zip" go test -count=1 -run '^Test(Tokyo|CommuteFeed)$' -v ./...
 ```
 
 For a schedule-only snapshot, use a date covered by the current feed. This example uses the current JST date and a fixed morning time.
