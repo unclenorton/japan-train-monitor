@@ -7,9 +7,9 @@ One process runs routing, data refresh, LCD output and the settings server. It s
 ## From a timetable to two journeys
 
 1. [The importer](../rail/import.go) reads CSV records from the Tokyo Railways GTFS ZIP. It keeps conventional JR East services, excludes paid limited expresses, groups platforms by parent station and records explicit in-seat connections. Station and train metadata stay in memory. Consecutive stops become connections indexed by service and departure in SQLite.
-2. [The router](../rail/route.go) sets the earliest possible boarding time to now plus the configured walk. It applies the service calendar and date exceptions, including departures expressed past 24:00. The service-day boundary is 03:00 JST.
+2. [The router](../rail/route.go) searches from the next second after the current time. It applies the service calendar and date exceptions, including departures expressed past 24:00. The service-day boundary is 03:00 JST.
 3. A reverse scan works back from the destination. At each connection the rider can stay on board or transfer to a reachable departure. The transfer margin applies only when the rider actually changes trains. The router prefers the earliest arrival and breaks ties with fewer changes.
-4. The result is ordered by departure time. The scan rejects routes with more than four changes and detours that a train leaving within 15 minutes would beat by more than 15 minutes. The display takes the first two remaining journeys.
+4. The result is ordered by departure time. The scan rejects routes with more than four changes and detours that a train leaving within 15 minutes would beat by more than 15 minutes. The display keeps the next departure until it leaves and shows RUN after its walking deadline. The second row preserves a walkable alternative or the final service.
 5. A separate search from the end of the service day finds the final reachable departure. This keeps the last-train warning visible even when the two-row list changes.
 
 In the demo, both departures from Ueno stop at Kanda. The rider changes to the Chūō Rapid Line there for Shinjuku, so the transfer margin applies. On a through service, the line code can change while the rider stays aboard. The router adds no transfer time in that case.

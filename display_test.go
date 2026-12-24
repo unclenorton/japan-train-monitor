@@ -39,16 +39,20 @@ func TestPreviews(t *testing.T) {
 		month      time.Month
 		hour, code int
 	}{
-		{"spring", 4, 8, 1}, {"summer", 7, 13, 61}, {"autumn", 10, 17, 2}, {"winter", 12, 8, 0}, {"last-train", 12, 23, 71},
+		{"spring", 4, 8, 1}, {"summer", 7, 13, 61}, {"autumn", 10, 17, 2}, {"winter", 12, 8, 0},
+		{"last-train", 12, 23, 71}, {"run", 12, 23, 71},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Date(2026, tc.month, 14, tc.hour, 26, 12, 0, jst)
 			b := demo(now)
 			b.Weather.Code = tc.code
-			if tc.name == "last-train" {
+			if tc.name == "last-train" || tc.name == "run" {
 				b.Trips[1].Last = true
 				b.Final = b.Trips[1].Legs[0].Depart
 				b.Live.Notices = map[string]string{"JR-East.Yamanote": "Delay"}
+			}
+			if tc.name == "run" {
+				now = b.Final.Add(-2 * time.Minute)
 			}
 			img := r.render(b, now, 0)
 			path := filepath.Join("docs", tc.name+".png")

@@ -1,6 +1,6 @@
 # Japan Train Monitor
 
-A 480 × 320 departure board for Raspberry Pi that tells you **when to leave home**. It finds the next two trains you can catch, shows where to change and checks for disruptions along the way. The pixel-art skyline follows the local weather, season and time of day.
+A 480 × 320 departure board for Raspberry Pi that tells you **when to leave home**. It lists upcoming departures, shows where to change and checks for disruptions along the way. The pixel-art skyline follows the local weather, season and time of day.
 
 ![Spring morning with two departures from Ueno to Shinjuku via Kanda](docs/spring.png)
 
@@ -45,7 +45,7 @@ At **08:26:12**, a train departing at **08:32** gives you **48 seconds** to leav
 | ALERT / CXL | Service notice or reported cancellation. Open the settings page for details. |
 | Forecast | Temperature and precipitation probability near the origin for the next hour and four and eight hours from the current hour |
 
-**LAST TRAIN AT** appears 30 minutes before the last scheduled connection to your destination, even if earlier trains occupy both rows. After your walking cutoff, **TOO LATE** stays on screen until departure.
+**LAST TRAIN AT** appears 30 minutes before the last scheduled connection to your destination, even if earlier trains occupy both rows. After the walk time runs out, [**RUN**](docs/run.png) replaces the countdown until scheduled departure. The second row shows the next train you can reach at walking pace, or the last train if its walking window has also passed.
 
 ![Winter night with a highlighted last connection and a line alert](docs/last-train.png)
 

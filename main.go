@@ -104,8 +104,14 @@ func (a *app) routes(ctx context.Context) {
 				trips = []rail.Journey{}
 			}
 			due = now.Add(15 * time.Minute)
-			if len(trips) > 0 && trips[0].Leave.Before(due) {
-				due = trips[0].Leave.Add(time.Second)
+			for _, trip := range trips {
+				depart := trip.Legs[0].Depart
+				if depart.Before(due) {
+					due = depart
+				}
+				if cutoff := trip.Leave.Add(time.Second); cutoff.After(now) && cutoff.Before(due) {
+					due = cutoff
+				}
 			}
 			a.mu.Lock()
 			if a.board.Rail == old && a.board.Config.From == c.From && a.board.Config.To == c.To && a.board.Config.Walk == c.Walk && a.board.Config.Transfer == c.Transfer {
