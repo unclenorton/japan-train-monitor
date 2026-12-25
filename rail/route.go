@@ -45,7 +45,7 @@ type Journey struct {
 }
 
 func (j Journey) Highlight(now time.Time) bool {
-	return j.Last && len(j.Legs) > 0 && !now.After(j.Leave) && j.Legs[0].Depart.Sub(now) <= 30*time.Minute
+	return j.Last && len(j.Legs) > 0 && now.Before(j.Legs[0].Depart) && j.Legs[0].Depart.Sub(now) <= 30*time.Minute
 }
 
 // Edge links two consecutive stops. Times are seconds from service midnight.
@@ -140,10 +140,9 @@ func (r *Rail) scanRoutes(edges []Edge, c Config, day time.Time, cancel map[stri
 }
 
 func (r *Rail) Journeys(c Config, now time.Time, cancel map[string]bool) ([]Journey, error) {
-	start := now.In(JST).Add(time.Duration(c.Walk) * time.Minute)
-	if start.Nanosecond() != 0 {
-		start = start.Truncate(time.Second).Add(time.Second)
-	}
+	// The walk affects the countdown, but never hides the next departure.
+	now = now.In(JST).Truncate(time.Second)
+	start := now.Add(time.Second)
 	midnight := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, JST)
 	var all []Journey
 	for offset := -1; offset <= 1; offset++ {
@@ -152,7 +151,7 @@ func (r *Rail) Journeys(c Config, now time.Time, cancel map[string]bool) ([]Jour
 		if lo >= 27*3600 {
 			continue
 		}
-		if offset >= 0 && len(all) >= 2 {
+		if offset >= 0 && len(all) >= 2 && !all[0].Leave.Before(now) {
 			break
 		}
 		// A pre-dawn query must include at least the first morning services.
@@ -177,13 +176,34 @@ func (r *Rail) Journeys(c Config, now time.Time, cancel map[string]bool) ([]Jour
 					js[k].Last = js[k].Leave.Equal(js[0].Leave)
 				}
 			}
-			if len(js) >= 3 || hi == 27*3600 {
+			if hi == 27*3600 || len(js) >= 3 && !js[0].Leave.Before(now) {
 				all = append(all, js...)
 				break
 			}
 		}
 	}
-	return rankJourneys(all, 2), nil
+	return NextDepartures(rankJourneys(all, len(all)), now, c.Walk), nil
+}
+
+// NextDepartures takes a ranked schedule in departure order. Keep the imminent
+// train and reserve the second row for a walkable option or the final service.
+// Use departure times because cached schedules have no walk applied to Leave.
+func NextDepartures(schedule []Journey, now time.Time, walk int) []Journey {
+	now = now.Truncate(time.Second)
+	start := sort.Search(len(schedule), func(i int) bool {
+		return schedule[i].Legs[0].Depart.After(now)
+	})
+	upcoming := schedule[start:]
+	if len(upcoming) < 2 {
+		return upcoming
+	}
+	cutoff := now.Add(time.Duration(walk) * time.Minute)
+	for _, j := range upcoming[1:] {
+		if j.Last || !j.Legs[0].Depart.Before(cutoff) {
+			return []Journey{upcoming[0], j}
+		}
+	}
+	return upcoming[:1]
 }
 
 func rankJourneys(all []Journey, limit int) []Journey {

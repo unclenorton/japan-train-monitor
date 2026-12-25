@@ -22,6 +22,22 @@ func TestThroughAndTransfer(t *testing.T) {
 	}
 }
 
+func TestNextDepartures(t *testing.T) {
+	now := time.Date(2026, 12, 14, 8, 0, 0, 0, JST)
+	var schedule []Journey
+	for _, minutes := range []int{-1, 0, 1, 2, 5, 9} {
+		depart := now.Add(time.Duration(minutes) * time.Minute)
+		schedule = append(schedule, Journey{Legs: []Leg{{Depart: depart}}, Last: minutes == 9})
+	}
+	for _, tc := range []struct{ walk, second int }{{0, 2}, {5, 5}, {6, 9}, {10, 9}} {
+		got := NextDepartures(schedule, now.Add(time.Millisecond), tc.walk)
+		if len(got) != 2 || !got[0].Legs[0].Depart.Equal(now.Add(time.Minute)) ||
+			!got[1].Legs[0].Depart.Equal(now.Add(time.Duration(tc.second)*time.Minute)) {
+			t.Errorf("walk %d: %v", tc.walk, got)
+		}
+	}
+}
+
 func TestCalendar(t *testing.T) {
 	d := time.Date(2026, 12, 14, 0, 0, 0, 0, JST)
 	c := Calendar{"20261201", "20261231", "1111100", map[string]bool{"20261214": false, "20261213": true}}

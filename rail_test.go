@@ -70,7 +70,7 @@ func TestTokyo(t *testing.T) {
 		}
 		for _, j := range js {
 			t.Log(j)
-			if j.Leave.Before(now) || j.Legs[len(j.Legs)-1].To != c.To {
+			if !j.Legs[0].Depart.After(now) || j.Legs[len(j.Legs)-1].To != c.To {
 				t.Fatal(j)
 			}
 			for i, leg := range j.Legs {

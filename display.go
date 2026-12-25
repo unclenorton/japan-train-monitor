@@ -43,14 +43,10 @@ type Board struct {
 }
 
 func (b Board) lastNotice(now time.Time) string {
-	if b.Final.IsZero() || b.Final.Before(now) || b.Final.Sub(now) > 30*time.Minute {
+	if b.Final.IsZero() || !now.Before(b.Final) || b.Final.Sub(now) > 30*time.Minute {
 		return ""
 	}
-	msg := "LAST TRAIN AT " + b.Final.In(jst).Format("15:04")
-	if now.After(b.Final.Add(-time.Duration(b.Config.Walk) * time.Minute)) {
-		msg += " / TOO LATE"
-	}
-	return msg
+	return "LAST TRAIN AT " + b.Final.In(jst).Format("15:04")
 }
 
 type renderer struct {
@@ -114,11 +110,23 @@ func (r *renderer) kanji(x, y, w, col int, s string) int {
 	return 16 * len(a)
 }
 
-var digits = [10][7]int{
-	{14, 17, 17, 17, 17, 17, 14}, {4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {30, 1, 1, 14, 1, 1, 30}, {2, 6, 10, 18, 31, 2, 2}, {31, 16, 16, 30, 1, 1, 30}, {14, 16, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}, {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 1, 14},
+var largeGlyphs = map[rune][7]int{
+	'0': {14, 17, 17, 17, 17, 17, 14},
+	'1': {4, 12, 4, 4, 4, 4, 14},
+	'2': {14, 17, 1, 2, 4, 8, 31},
+	'3': {30, 1, 1, 14, 1, 1, 30},
+	'4': {2, 6, 10, 18, 31, 2, 2},
+	'5': {31, 16, 16, 30, 1, 1, 30},
+	'6': {14, 16, 16, 30, 17, 17, 14},
+	'7': {31, 1, 2, 4, 8, 8, 8},
+	'8': {14, 17, 17, 14, 17, 17, 14},
+	'9': {14, 17, 17, 15, 1, 1, 14},
+	'R': {30, 17, 17, 30, 20, 18, 17},
+	'U': {17, 17, 17, 17, 17, 17, 14},
+	'N': {17, 25, 25, 21, 19, 19, 17},
 }
 
-func (c canvas) number(x, y, scale, col int, s string) int {
+func (c canvas) largeText(x, y, scale, col int, s string) int {
 	for _, a := range s {
 		switch a {
 		case ':':
@@ -129,12 +137,10 @@ func (c canvas) number(x, y, scale, col int, s string) int {
 			c.box(x, y+3*scale, 3*scale, scale, col)
 			x += 4 * scale
 		default:
-			if a >= '0' && a <= '9' {
-				for i, row := range digits[a-'0'] {
-					for bit := 0; bit < 5; bit++ {
-						if row&(16>>bit) != 0 {
-							c.box(x+scale*bit, y+scale*i, scale, scale, col)
-						}
+			for i, row := range largeGlyphs[a] {
+				for bit := 0; bit < 5; bit++ {
+					if row&(16>>bit) != 0 {
+						c.box(x+scale*bit, y+scale*i, scale, scale, col)
 					}
 				}
 			}
@@ -187,7 +193,11 @@ func (r *renderer) badge(x, y int, l rail.Line) {
 }
 
 func (r *renderer) countdown(x, y, col int, d time.Duration) {
-	v := max(0, int((d+time.Second-1)/time.Second))
+	if d < 0 {
+		r.largeText(x, y, 3, col, "RUN")
+		return
+	}
+	v := int((d + time.Second - 1) / time.Second)
 	if v == 0 {
 		r.text(x, y+4, col, "GO NOW")
 		return
@@ -197,19 +207,19 @@ func (r *renderer) countdown(x, y, col int, d time.Duration) {
 		a, b, u1, u2 = v/3600, v/60%60, "h", "m"
 	}
 	if a > 0 {
-		x = r.number(x, y, 3, col, strconv.Itoa(a))
+		x = r.largeText(x, y, 3, col, strconv.Itoa(a))
 		r.text(x-1, y+8, col, u1)
 		x += 11
 	} else {
 		r.text(x, y+5, col, "IN")
 		x += 19
 	}
-	x = r.number(x, y, 3, col, strconv.Itoa(b))
+	x = r.largeText(x, y, 3, col, strconv.Itoa(b))
 	r.text(x-1, y+8, col, u2)
 }
 
 func (r *renderer) departure(b Board, j rail.Journey, now time.Time, y int) {
-	d := j.Leave.Sub(now)
+	d := j.Leave.Sub(now.Truncate(time.Second))
 	col := mint
 	if d <= 3*time.Minute {
 		col = gold
@@ -233,7 +243,7 @@ func (r *renderer) departure(b Board, j rail.Journey, now time.Time, y int) {
 		depart = "DEPART +1"
 	}
 	r.text(118, y+5, muted, depart)
-	r.number(118, y+24, 3, white, leg.Depart.Format("15:04"))
+	r.largeText(118, y+24, 3, white, leg.Depart.Format("15:04"))
 	l := b.Rail.Lines[leg.Train.Line]
 	if strings.HasPrefix(leg.Train.Next, "JR-East.Yokohama.") {
 		l = b.Rail.Lines["JR-East.Yokohama"]
@@ -277,7 +287,7 @@ func (r *renderer) departure(b Board, j rail.Journey, now time.Time, y int) {
 func (r *renderer) render(b Board, now time.Time, frame int) *image.RGBA {
 	now = now.In(jst)
 	b.Live = b.Live.Current(now)
-	for len(b.Trips) > 0 && b.Trips[0].Leave.Before(now.Truncate(time.Second)) {
+	for len(b.Trips) > 0 && !now.Before(b.Trips[0].Legs[0].Depart) {
 		b.Trips = b.Trips[1:]
 	}
 	r.box(0, 0, 480, 320, ink)
@@ -287,15 +297,15 @@ func (r *renderer) render(b Board, now time.Time, frame int) *image.RGBA {
 		w = Weather{Night: now.Hour() < 6 || now.Hour() >= 18, Code: 3}
 	}
 	r.scene(now, w, frame)
-	r.number(12, 10, 5, white, now.Format("15:04"))
-	r.number(145, 24, 3, white, now.Format("05"))
+	r.largeText(12, 10, 5, white, now.Format("15:04"))
+	r.largeText(145, 24, 3, white, now.Format("05"))
 	r.box(9, 47, 87, 15, ink)
 	r.text(14, 48, white, strings.ToUpper(now.Format("Mon 02 Jan")))
 	if valid {
 		r.icon(374, 13, w.Code, w.Night)
 		s := strconv.Itoa(w.Temp)
 		x := 456 - 18*len(s)
-		end := r.number(x, 13, 3, white, s)
+		end := r.largeText(x, 13, 3, white, s)
 		r.box(end, 13, 4, 4, white)
 		r.text(end+6, 19, white, "C")
 		condition := "CLEAR"
@@ -324,21 +334,13 @@ func (r *renderer) render(b Board, now time.Time, frame int) *image.RGBA {
 	a := b.Rail.Stations[b.Config.From]
 	z := b.Rail.Stations[b.Config.To]
 	notice := b.lastNotice(now)
-	width := 101
-	if len(notice) > 20 {
-		width = 98
-	}
-	x := 13 + r.kanji(13, 106, width, white, a.Name)
+	x := 13 + r.kanji(13, 106, 101, white, a.Name)
 	r.box(x+9, 114, 21, 2, mint)
 	for i := 0; i < 5; i++ {
 		r.box(x+29-i, 114-i, 2, 2, mint)
 		r.box(x+29-i, 114+i, 2, 2, mint)
 	}
-	destWidth := 136
-	if len(notice) > 20 {
-		destWidth = 98
-	}
-	r.kanji(x+41, 106, destWidth, white, z.Name)
+	r.kanji(x+41, 106, 136, white, z.Name)
 	if notice != "" {
 		start := 468 - len(notice)*7
 		r.box(start-6, 105, 7*len(notice)+12, 20, gold)

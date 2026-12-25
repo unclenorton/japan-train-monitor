@@ -32,7 +32,7 @@ make test
 ```
 
 - **Routing or imports** — add a deterministic case in [the rail tests](rail/behavior_test.go) or [commute tests](rail/commute_test.go). Cover exact walking and transfer cutoffs, midnight or cancellations where relevant. Try the optional timetable check below.
-- **Rendering** — inspect all five [reference images](docs/). For intentional changes, regenerate them, review the image diff and run the tests again. Check kanji strokes, long station names and last-train notices. Avoid relying on color alone.
+- **Rendering** — inspect all six [reference images](docs/). For intentional changes, regenerate them, review the image diff and run the tests again. Check kanji strokes, long station names and last-train notices. Avoid relying on color alone.
 - **Web UI** — try a phone, a tablet and a desktop. At 390, 807, 920, 921 and 1280 pixels, verify that the preview fits and the page has no horizontal scroll. Check saving, reloading and swapping stations in live mode.
 - **Deployment** — run `make package` and inspect `tar -tzf bin/train-monitor-pi.tar.gz`. For hardware changes, follow [Pi setup](docs/raspberry-pi.md). Include which hardware you actually tested.
 
@@ -56,7 +56,7 @@ bin/train-monitor -data data/repro -import data/rail.zip -offline \
 
 ### Update visual fixtures
 
-Generate the five documentation screenshots from the simulated Ueno → Shinjuku trip. The test uses the demo directly and never loads saved settings. Keep personal snapshots under `data/` and check the station names before sharing images.
+Generate the six documentation screenshots from the simulated Ueno → Shinjuku trip. The test uses the demo directly and never loads saved settings. Keep personal snapshots under `data/` and check the station names before sharing images.
 
 ```sh
 UPDATE_GOLDEN=1 go test -count=1 -run '^TestPreviews$'

@@ -45,7 +45,8 @@ func TestLastTrainAndMidnight(t *testing.T) {
 		last, highlight bool
 	}{
 		{1400, false, "prior", false, false}, {1411, false, "last", true, false}, {1420, false, "last", true, true},
-		{1445, false, "last", true, true}, {1446, false, "first", false, false}, {1400, true, "prior", true, true},
+		{1445, false, "last", true, true}, {1446, false, "last", true, true},
+		{1449, false, "last", true, true}, {1450, false, "first", false, false}, {1400, true, "prior", true, true},
 	} {
 		now := at(tc.minute)
 		js, e := r.Journeys(cfg.routing(), now, map[string]bool{"last": tc.cancel})
@@ -59,7 +60,7 @@ func TestLastTrainAndMidnight(t *testing.T) {
 		}
 		b := Board{Config: cfg, Final: final}
 		if !tc.cancel {
-			if !final.Equal(at(1450)) || b.lastNotice(at(1420).Add(-time.Second)) != "" || b.lastNotice(at(1420)) != "LAST TRAIN AT 00:10" || b.lastNotice(at(1446)) != "LAST TRAIN AT 00:10 / TOO LATE" || b.lastNotice(at(1451)) != "" {
+			if !final.Equal(at(1450)) || b.lastNotice(at(1420).Add(-time.Second)) != "" || b.lastNotice(at(1420)) != "LAST TRAIN AT 00:10" || b.lastNotice(at(1446)) != "LAST TRAIN AT 00:10" || b.lastNotice(at(1450)) != "" {
 				t.Fatal("last-train notice", final)
 			}
 		} else if !final.Equal(at(1405)) {
